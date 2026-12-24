@@ -73,6 +73,34 @@ jobs:
           severity: HIGH,CRITICAL
           exit-code: "1"
 
+  # The main action, on a stack that needs no cloud: first as everybody runs it, then with the policies.
+  main:
+    name: Main action (init, validate, scan and plan, without Azure)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Plan a stack
+        uses: ./
+        with:
+          terraform-code-location: Tests/fixtures
+          terraform-stack-to-run-json: '["stack"]'
+          use-azure-oidc-login: false
+          attempt-azure-login: false
+          install-azure-cli: false
+
+      - name: Check policies and plan the stack
+        uses: ./
+        with:
+          terraform-code-location: Tests/fixtures
+          terraform-stack-to-run-json: '["stack"]'
+          use-azure-oidc-login: false
+          attempt-azure-login: false
+          install-azure-cli: false
+          run-tfpolicy: true
+          tfpolicy-policies-path: Tests/fixtures/good/policies
+          tfpolicy-tests-path: Tests/fixtures/good/tests
+
   # The policy action, on policies it has to pass and on policies it has to fail.
   policy:
     name: Policy action (passes good policies, fails unproven ones)
