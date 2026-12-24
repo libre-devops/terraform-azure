@@ -25,7 +25,7 @@ validate:
     Set-StrictMode -Version Latest
     $ErrorActionPreference = 'Stop'
     if (-not (Get-Module -ListAvailable PSScriptAnalyzer)) { Install-Module PSScriptAnalyzer -MinimumVersion 1.21.0 -Force -Scope CurrentUser }
-    $results = Invoke-ScriptAnalyzer -Path ./Invoke-LdoTerraform.ps1 -Settings ./PSScriptAnalyzerSettings.psd1
+    $results = Get-ChildItem -Filter *.ps1 -Recurse | ForEach-Object { Invoke-ScriptAnalyzer -Path $_.FullName -Settings ./PSScriptAnalyzerSettings.psd1 }
     if (@($results | Where-Object { $_.Severity -eq 'Error' }).Count -gt 0) {
         $results | Format-Table -AutoSize | Out-String | Write-Host
         throw 'PSScriptAnalyzer found errors.'
@@ -55,7 +55,7 @@ pwsh-analyze:
     Set-StrictMode -Version Latest
     $ErrorActionPreference = 'Stop'
     if (-not (Get-Module -ListAvailable PSScriptAnalyzer)) { Install-Module PSScriptAnalyzer -MinimumVersion 1.21.0 -Force -Scope CurrentUser }
-    $results = Invoke-ScriptAnalyzer -Path ./Invoke-LdoTerraform.ps1 -Settings ./PSScriptAnalyzerSettings.psd1
+    $results = Get-ChildItem -Filter *.ps1 -Recurse | ForEach-Object { Invoke-ScriptAnalyzer -Path $_.FullName -Settings ./PSScriptAnalyzerSettings.psd1 }
     if (@($results | Where-Object { $_.Severity -eq 'Error' }).Count -gt 0) {
         $results | Format-Table -AutoSize | Out-String | Write-Host
         throw 'PSScriptAnalyzer found errors.'

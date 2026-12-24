@@ -60,6 +60,15 @@ param (
     [string]$ConftestPoliciesRef = "main",
     [string]$ConftestFailOnWarn = "false",
 
+    # ---------- Terraform policy: the policies in the repository and their tests, not the plan ----------
+    [string]$RunTfPolicy = "false",
+    [string]$InstallTfPolicy = "false",
+    [string]$TfPolicyVersion = "0.5.0",
+    [string]$TfPolicyPoliciesPath = "policies",
+    [string]$TfPolicyTestsPath = "tests",
+    [string]$TfPolicyExcludeRulesJson = "[]",
+    [string]$TfPolicySoftFail = "false",
+
     [string]$InstallAzureCli = "false",
     [string]$AttemptAzureLogin = "false",
     [string]$UseAzureClientSecretLogin = "false",
@@ -115,30 +124,7 @@ $ErrorActionPreference = 'Stop'
 $currentWorkingDirectory = (Get-Location).Path
 $fullTerraformCodePath = Join-Path -Path $currentWorkingDirectory -ChildPath $TerraformCodeLocation
 
-# --- Load LibreDevOpsHelpers: PSGallery first, local file fallback ------------------------
-# Primary path installs the published module from PSGallery. When that is not possible (for
-# example an offline runner), fall back to importing a local copy pointed at by
-# LDO_HELPERS_PATH, or a vendored copy beside this script.
-try {
-    Write-Host "Installing LibreDevOpsHelpers from PSGallery..."
-    Install-Module LibreDevOpsHelpers -Scope CurrentUser -Force -AllowClobber -ErrorAction Stop
-    Import-Module LibreDevOpsHelpers -Force -ErrorAction Stop
-}
-catch {
-    Write-Host "PSGallery install failed ($($_.Exception.Message)); trying a local copy..."
-    $scriptDir = Split-Path -Path $MyInvocation.MyCommand.Definition -Parent
-    $localCandidates = @(
-        $env:LDO_HELPERS_PATH,
-        (Join-Path $scriptDir 'LibreDevOpsHelpers/LibreDevOpsHelpers.psd1'),
-        (Join-Path $scriptDir 'vendor/LibreDevOpsHelpers/LibreDevOpsHelpers.psd1')
-    ) | Where-Object { $_ -and (Test-Path $_) }
-
-    if (-not $localCandidates) {
-        Write-Host "ERROR: could not install or locate LibreDevOpsHelpers."
-        exit 1
-    }
-    Import-Module $localCandidates[0] -Force -ErrorAction Stop
-}
+. (Join-Path $PSScriptRoot 'Import-LdoHelpers.ps1')
 
 # --- Logger configuration and a trace for the whole run -----------------------------------
 if (-not $env:LDO_SERVICE_NAME) { $env:LDO_SERVICE_NAME = 'terraform-azure' }
@@ -191,6 +177,7 @@ try {
     $TerraformDestroyExtraArgs = @($TerraformDestroyExtraArgsJson | ConvertFrom-Json)
     $TfLintExtraArgs = @($TfLintExtraArgsJson | ConvertFrom-Json)
     $TrivyExtraArgs = @($TrivyExtraArgsJson | ConvertFrom-Json)
+    $TfPolicyExcludeRules = @($TfPolicyExcludeRulesJson | ConvertFrom-Json)
 
     # --- Convert string flags to booleans -------------------------------------------------
     $doInit = ConvertTo-LdoBoolean $RunTerraformInit
@@ -222,6 +209,11 @@ try {
     $doConftest = ConvertTo-LdoBoolean $RunConftest
     $doInstallConftest = ConvertTo-LdoBoolean $InstallConftest
     $doConftestFailOnWarn = ConvertTo-LdoBoolean $ConftestFailOnWarn
+
+    # Nor are the policies in the repository checked while something is torn down.
+    $doTfPolicy = (ConvertTo-LdoBoolean $RunTfPolicy) -and -not $isDestroyRun
+    $doInstallTfPolicy = ConvertTo-LdoBoolean $InstallTfPolicy
+    $doTfPolicySoftFail = ConvertTo-LdoBoolean $TfPolicySoftFail
 
     $doLockDance = ConvertTo-LdoBoolean $RemoveResourceGroupLocksBeforeTfRun
 
@@ -276,7 +268,15 @@ try {
     if ($doInstallTfLint -and $doTfLint) { Install-LdoTfLint }
     if ($doInstallTrivy -and $doTrivy) { Install-LdoTrivy }
     if ($doInstallConftest -and $doConftest) { Install-LdoConftest }
+    if ($doInstallTfPolicy -and $doTfPolicy) { Install-LdoTfPolicy -Version $TfPolicyVersion }
     if ($doInstallAzureCli -and $attemptLogin) { Install-LdoAzureCli }
+
+    # --- Check the repository's own Terraform policies (.policy.hcl) and their tests ----------
+    # Needs no plan, so it runs once, before the first one. Judging a real plan takes HCP Terraform,
+    # with the folder attached to it as a policy set.
+    if ($doTfPolicy) {
+        Invoke-LdoTfPolicyCheck -PolicyPath $TfPolicyPoliciesPath -TestPath $TfPolicyTestsPath -ExcludeRule $TfPolicyExcludeRules -SoftFail:$doTfPolicySoftFail
+    }
 
     # --- Resolve the Conftest policy directory once (a local path, else a shallow clone) ------
     # The policies (libre-devops/terraform-rego-policies) are checked against the plan JSON after planning.

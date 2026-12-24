@@ -25,7 +25,7 @@ jobs:
         run: |
           Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
           Install-Module PSScriptAnalyzer -MinimumVersion 1.21.0 -Force -Scope CurrentUser
-          $results = Invoke-ScriptAnalyzer -Path ./Invoke-LdoTerraform.ps1 -Settings ./PSScriptAnalyzerSettings.psd1
+          $results = Get-ChildItem -Filter *.ps1 -Recurse | ForEach-Object { Invoke-ScriptAnalyzer -Path $_.FullName -Settings ./PSScriptAnalyzerSettings.psd1 }
           if ($results) { $results | Format-Table -AutoSize | Out-String | Write-Host }
           $errors = @($results | Where-Object { $_.Severity -eq 'Error' })
           if ($errors.Count -gt 0) { throw "PSScriptAnalyzer found $($errors.Count) error(s)." }
@@ -72,6 +72,37 @@ jobs:
           scan-ref: examples
           severity: HIGH,CRITICAL
           exit-code: "1"
+
+  # The policy action, on policies it has to pass and on policies it has to fail.
+  policy:
+    name: Policy action (passes good policies, fails unproven ones)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~> 1.9"
+          terraform_wrapper: false
+
+      - name: Check good policies
+        uses: ./policy
+        with:
+          policies-path: Tests/fixtures/good/policies
+          tests-path: Tests/fixtures/good/tests
+
+      - name: Check policies whose tests prove nothing
+        id: unproven
+        continue-on-error: true
+        uses: ./policy
+        with:
+          install-tfpolicy: false
+          policies-path: Tests/fixtures/unproven/policies
+          tests-path: Tests/fixtures/unproven/tests
+
+      - name: The second check has to have failed
+        if: ${{ steps.unproven.outcome != 'failure' }}
+        run: exit 1
 
   # Live apply-then-destroy self-test against Azure. Disabled by default until the azurerm
   # backend wiring is settled (state account, repo vars, OIDC federation). Enable by removing

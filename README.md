@@ -63,16 +63,39 @@ jobs:
           firewall-storage-resource-group: ${{ secrets.TFSTATE_RESOURCE_GROUP }}
 ```
 
+### Terraform policy
+
+`libre-devops/terraform-azure/policy` checks [Terraform policies](https://developer.hashicorp.com/terraform/policy)
+(`.policy.hcl`) and their tests (`.policytest.hcl`) with `tfpolicy`: the format, the
+[Libre DevOps standard](https://libredevops.org/docs/documents/terraform-policy-standards), the attributes
+they read against the provider schemas, and the tests, which have to prove something. It signs in to
+nothing, so it can run on every pull request. It needs `terraform` on the path.
+
+```yaml
+      - name: Check the Terraform policies
+        uses: libre-devops/terraform-azure/policy@v1
+        with:
+          policies-path: policies
+          tests-path: tests   # empty when the tests are beside the policies
+```
+
+The main action does the same with `run-tfpolicy: true`, after it signs in and before it plans. Neither
+judges a real plan: that takes HCP Terraform or Terraform Enterprise, with the folder attached as a policy set.
+Without one, `terraform plan -policies=...` reports an error, judges nothing and still exits 0.
+
 ## Inputs
 
 The full input reference is documented below once the interface settles. Key toggles:
 `run-terraform-init`, `run-terraform-validate`, `run-terraform-plan`, `run-terraform-apply`,
-`run-terraform-plan-destroy`, `run-terraform-destroy`, `run-tflint`, and `run-trivy`.
+`run-terraform-plan-destroy`, `run-terraform-destroy`, `run-tflint`, `run-trivy`, `run-conftest`, and
+`run-tfpolicy` (off by default).
 
 ## Requirements
 
 - An Azure identity federated for OIDC (no stored secrets), with the roles its Terraform needs.
 - Terraform (installed by the action via tenv) and, when scanning, tflint and trivy.
+- `tfpolicy`, when checking Terraform policies, is installed by the action. It is free to use under
+  HashiCorp's own licence agreement, not an open source one.
 
 ## Developing and releasing
 

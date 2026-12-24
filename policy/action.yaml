@@ -1,0 +1,67 @@
+name: "Libre DevOps Terraform policy checks"
+description: "Check Terraform policies and their tests with tfpolicy: format, the Libre DevOps standard, provider schemas and tests. Signs in to nothing."
+author: "Craig Thacker (craig@craigthacker.dev)"
+branding:
+  icon: check-square
+  color: purple
+
+inputs:
+  policies-path:
+    description: "Folder of policies (.policy.hcl)."
+    required: false
+    default: "policies"
+  tests-path:
+    description: "Folder of their tests (.policytest.hcl). Empty when they are beside the policies."
+    required: false
+    default: "tests"
+  install-tfpolicy:
+    description: "Install tfpolicy."
+    required: false
+    default: "true"
+  tfpolicy-version:
+    description: "tfpolicy version to install. A fixed one by default, because the policy language still changes between releases; 'latest' is accepted."
+    required: false
+    default: "0.5.0"
+  exclude-rules-json:
+    description: "Rules of the Libre DevOps standard to leave out (JSON array)."
+    required: false
+    default: "[]"
+  soft-fail:
+    description: "Log failures as warnings instead of failing."
+    required: false
+    default: "false"
+  log-level:
+    description: "Minimum log level: TRACE, DEBUG, INFO, WARN, ERROR, FATAL."
+    required: false
+    default: "INFO"
+  log-format:
+    description: "Log output format: Json, JsonIndented, or Text."
+    required: false
+    default: "Text"
+
+runs:
+  using: composite
+  steps:
+    - name: Invoke-LdoTerraformPolicy.ps1
+      shell: pwsh
+      # Inputs go in as environment variables, so that their text is never read as script.
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        POLICIES_PATH: ${{ inputs.policies-path }}
+        TESTS_PATH: ${{ inputs.tests-path }}
+        INSTALL_TFPOLICY: ${{ inputs.install-tfpolicy }}
+        WANTED_VERSION: ${{ inputs.tfpolicy-version }}
+        EXCLUDE_RULES_JSON: ${{ inputs.exclude-rules-json }}
+        SOFT_FAIL: ${{ inputs.soft-fail }}
+        LDO_LOG_LEVEL: ${{ inputs.log-level }}
+        LDO_LOG_FORMAT: ${{ inputs.log-format }}
+      run: |
+        pwsh -NoLogo -NoProfile -File "$env:ACTION_PATH/Invoke-LdoTerraformPolicy.ps1" `
+          -PoliciesPath     "$env:POLICIES_PATH" `
+          -TestsPath        "$env:TESTS_PATH" `
+          -InstallTfPolicy  "$env:INSTALL_TFPOLICY" `
+          -TfPolicyVersion  "$env:WANTED_VERSION" `
+          -ExcludeRulesJson "$env:EXCLUDE_RULES_JSON" `
+          -SoftFail         "$env:SOFT_FAIL" `
+          -LogLevel         "$env:LDO_LOG_LEVEL" `
+          -LogFormat        "$env:LDO_LOG_FORMAT"

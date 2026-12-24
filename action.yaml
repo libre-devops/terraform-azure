@@ -172,6 +172,35 @@ inputs:
     required: false
     default: "false"
 
+  run-tfpolicy:
+    description: "Check the repository's own Terraform policies (.policy.hcl) and their tests with tfpolicy, before the plan. Does not judge the plan: HCP Terraform does that. Skipped on destroy runs."
+    required: false
+    default: "false"
+  install-tfpolicy:
+    description: "Install tfpolicy."
+    required: false
+    default: "true"
+  tfpolicy-version:
+    description: "tfpolicy version to install. A fixed one by default, because the policy language still changes between releases; 'latest' is accepted."
+    required: false
+    default: "0.5.0"
+  tfpolicy-policies-path:
+    description: "Folder of Terraform policies (.policy.hcl)."
+    required: false
+    default: "policies"
+  tfpolicy-tests-path:
+    description: "Folder of their tests (.policytest.hcl). Empty when they are beside the policies."
+    required: false
+    default: "tests"
+  tfpolicy-exclude-rules-json:
+    description: "Rules of the Libre DevOps Terraform policy standard to leave out (JSON array)."
+    required: false
+    default: "[]"
+  tfpolicy-softfail:
+    description: "Soft-fail Terraform policy checks (log instead of failing)."
+    required: false
+    default: "false"
+
   # ---------- Azure authentication ---------------------------------------
   use-azure-service-connection:
     description: "Authenticate to Azure with azure/login in this action."
@@ -305,7 +334,7 @@ inputs:
     required: false
     default: "true"
   enable-pretty-print-of-findings:
-    description: "Print a neat end-of-run summary of the tflint, trivy, and conftest findings (re-shown out of the verbose logs) when the run has no hard errors."
+    description: "Print a neat end-of-run summary of the tflint, trivy, conftest, and tfpolicy findings (re-shown out of the verbose logs) when the run has no hard errors."
     required: false
     default: "true"
   export-git-context:
@@ -367,6 +396,14 @@ runs:
         LDO_SERVICE_NAME: terraform-azure
         LDO_LOG_LEVEL: ${{ inputs.log-level }}
         LDO_LOG_FORMAT: ${{ inputs.log-format }}
+        # These go in as environment variables, so that their text is never read as script.
+        LDO_TFPOLICY_RUN: ${{ inputs.run-tfpolicy }}
+        LDO_TFPOLICY_INSTALL: ${{ inputs.install-tfpolicy }}
+        LDO_TFPOLICY_VERSION: ${{ inputs.tfpolicy-version }}
+        LDO_TFPOLICY_POLICIES_PATH: ${{ inputs.tfpolicy-policies-path }}
+        LDO_TFPOLICY_TESTS_PATH: ${{ inputs.tfpolicy-tests-path }}
+        LDO_TFPOLICY_EXCLUDE_RULES_JSON: ${{ inputs.tfpolicy-exclude-rules-json }}
+        LDO_TFPOLICY_SOFTFAIL: ${{ inputs.tfpolicy-softfail }}
       run: |
         pwsh -NoLogo -NoProfile -File "${{ github.action_path }}/Invoke-LdoTerraform.ps1" `
           -TerraformCodeLocation                      '${{ inputs.terraform-code-location }}' `
@@ -407,6 +444,13 @@ runs:
           -ConftestPoliciesRepo                       '${{ inputs.conftest-policies-repo }}' `
           -ConftestPoliciesRef                        '${{ inputs.conftest-policies-ref }}' `
           -ConftestFailOnWarn                         '${{ inputs.conftest-fail-on-warn }}' `
+          -RunTfPolicy                                "$env:LDO_TFPOLICY_RUN" `
+          -InstallTfPolicy                            "$env:LDO_TFPOLICY_INSTALL" `
+          -TfPolicyVersion                            "$env:LDO_TFPOLICY_VERSION" `
+          -TfPolicyPoliciesPath                       "$env:LDO_TFPOLICY_POLICIES_PATH" `
+          -TfPolicyTestsPath                          "$env:LDO_TFPOLICY_TESTS_PATH" `
+          -TfPolicyExcludeRulesJson                   "$env:LDO_TFPOLICY_EXCLUDE_RULES_JSON" `
+          -TfPolicySoftFail                           "$env:LDO_TFPOLICY_SOFTFAIL" `
           -InstallAzureCli                            '${{ inputs.install-azure-cli }}' `
           -AttemptAzureLogin                          '${{ inputs.attempt-azure-login }}' `
           -UseAzureClientSecretLogin                  '${{ inputs.use-azure-client-secret-login }}' `
