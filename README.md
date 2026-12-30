@@ -83,8 +83,9 @@ repository. Every way to sign in needs `arm-subscription-id`, and these also nee
 - **Client secret**: `use-azure-client-secret-login: true`, with `azure-credentials` (the JSON block
   that `azure/login` reads) and `arm-client-id`, `arm-tenant-id` and `arm-client-secret` (which
   Terraform reads).
-- **Managed identity**, on a self-hosted runner with a system-assigned identity:
-  `use-azure-managed-identity-login: true` and `attempt-azure-login: true`.
+- **Managed identity**, on a self-hosted runner that has one:
+  `use-azure-managed-identity-login: true`, with `arm-client-id` for a user-assigned identity and
+  without it for the system-assigned one.
 - **None**: Terraform uses the Azure CLI session an earlier step opened.
 
 ### State

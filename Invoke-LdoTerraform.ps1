@@ -378,8 +378,8 @@ try {
 
     if ($doPlanDestroy -or $doDestroy) {
         $numericFolders = $stackFolders |
-            Where-Object { ($_ -split '[\\/]+')[-1] -match '^\d+_' } |
-            Sort-Object { [int](($_ -split '[\\/]+')[-1] -replace '^(\d+)_.*', '$1') } -Descending
+            Where-Object { ($_ -split '[\\/]+')[-1] -match '^\d+[-_]' } |
+            Sort-Object { [int](($_ -split '[\\/]+')[-1] -replace '^(\d+)[-_].*', '$1') } -Descending
         $otherFolders = $stackFolders | Where-Object { $_ -notin $numericFolders }
         $stackFolders = @($numericFolders) + @($otherFolders)
         Write-LdoLog -Level INFO -Message "Destroy run: processing stacks in reverse order: $($stackFolders -join ', ')" -InvocationName $invocation

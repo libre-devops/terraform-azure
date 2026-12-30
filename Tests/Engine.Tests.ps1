@@ -28,12 +28,13 @@ BeforeAll {
     }
 
     # Runs a copy of the engine with every helper replaced by a stub, so that nothing is installed,
-    # no cloud is called and Terraform never starts. Returns the exit code and what init was given.
+    # no cloud is called and Terraform never starts. Returns the exit code, what init was given and
+    # the stacks in the order they were run.
     function Invoke-StubbedEngine {
-        param([string[]]$EngineArgs = @(), [hashtable]$Environment = @{})
+        param([string[]]$EngineArgs = @(), [hashtable]$Environment = @{}, [string[]]$Stacks = @('one'))
 
         $work = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
-        New-Item -ItemType Directory -Path (Join-Path $work 'stacks/one') -Force | Out-Null
+        foreach ($stack in $Stacks) { New-Item -ItemType Directory -Path (Join-Path $work "stacks/$stack") -Force | Out-Null }
         Copy-Item $EnginePath $work
 
         $ast = [System.Management.Automation.Language.Parser]::ParseFile($EnginePath, [ref]$null, [ref]$null)
@@ -48,7 +49,7 @@ function Get-LdoTerraformStackFolders { param($CodeRoot, $StacksToRun) $StacksTo
 function Write-LdoLog { param($Level, $Message) if ($Level -eq 'ERROR') { [Console]::Error.WriteLine($Message) } }
 function Invoke-LdoTerraformInit {
     param($CodePath, [string[]]$InitArgs, [switch]$CreateBackendKey, $StackFolderName, $BackendKeyPrefix, $BackendKeySuffix)
-    [pscustomobject]@{ InitArgs = @($InitArgs) } | ConvertTo-Json -Compress | Set-Content -Path $env:LDO_TEST_INIT_RECORD
+    [pscustomobject]@{ InitArgs = @($InitArgs); Stack = (Split-Path $CodePath -Leaf) } | ConvertTo-Json -Compress | Add-Content -Path $env:LDO_TEST_INIT_RECORD
 }
 '@
         Set-Content -Path (Join-Path $work 'Import-LdoHelpers.ps1') -Value (@($quiet) + $stub)
@@ -61,17 +62,19 @@ function Invoke-LdoTerraformInit {
             $env:LDO_TEST_INIT_RECORD = $record
             Push-Location $work
             $output = & pwsh -NoLogo -NoProfile -File (Join-Path $work 'Invoke-LdoTerraform.ps1') `
-                -TerraformCodeLocation stacks -TerraformStackToRunJson '["one"]' @EngineArgs 2>&1
+                -TerraformCodeLocation stacks -TerraformStackToRunJson (ConvertTo-Json -Compress -InputObject @($Stacks)) @EngineArgs 2>&1
             $code = $LASTEXITCODE
         }
         finally {
             Pop-Location
             foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
         }
+        $inits = if (Test-Path $record) { @(Get-Content $record | ForEach-Object { $_ | ConvertFrom-Json }) } else { @() }
         [pscustomobject]@{
             ExitCode = $code
             Output = ($output | Out-String)
-            Init = if (Test-Path $record) { Get-Content -Raw $record | ConvertFrom-Json } else { $null }
+            Init = if ($inits.Count -gt 0) { $inits[0] } else { $null }
+            Stacks = @($inits.Stack)
         }
     }
 
@@ -118,6 +121,19 @@ Describe 'The engine, with the helpers stubbed' {
         $run = Invoke-StubbedEngine
         $run.ExitCode | Should -Be 0 -Because $run.Output
         $run.Init.InitArgs | Should -Be @('-reconfigure')
+    }
+
+    It 'runs the stacks in the order given' {
+        $run = Invoke-StubbedEngine -Stacks '01-network', '02_app', '03-data'
+        $run.ExitCode | Should -Be 0 -Because $run.Output
+        $run.Stacks | Should -Be @('01-network', '02_app', '03-data')
+    }
+
+    It 'destroys numbered stacks last first, whether the number ends in a hyphen or an underscore' {
+        $run = Invoke-StubbedEngine -Stacks '01-network', '02_app', '03-data', '10-edge' `
+            -EngineArgs '-RunTerraformPlan', 'false', '-RunTerraformPlanDestroy', 'true'
+        $run.ExitCode | Should -Be 0 -Because $run.Output
+        $run.Stacks | Should -Be @('10-edge', '03-data', '02_app', '01-network')
     }
 
     It 'installs a full Terraform version with tenv itself (<_>)' -ForEach @('1.17.3', '1.18.0-beta1') {
@@ -191,8 +207,15 @@ Describe 'The scripts and the actions that call them' {
             Should -Match '(?m)^  terraform-init-extra-args-json:\r?\n(?:    .*\r?\n)*?    default: ''\["-reconfigure"\]''\r?$'
     }
 
-    It '<_> pins every action it uses by commit' -ForEach @('action.yaml', 'policy/action.yaml') {
-        $used = [regex]::Matches((Get-ActionPart -Action $_).Runs, '(?m)^\s*-?\s*uses:\s*(\S+)').ForEach{ $_.Groups[1].Value }
+    It '<_> pins every action it uses by commit' -ForEach @('action.yaml', 'policy/action.yaml', '.github/workflows/ci.yml') {
+        $text = Get-Content -Raw (Join-Path $RepoRoot $_)
+        $used = [regex]::Matches($text, '(?m)^\s*-?\s*uses:\s*(\S+)').ForEach{ $_.Groups[1].Value } | Where-Object { $_ -notmatch '^\./' }
         foreach ($action in $used) { $action | Should -Match '@[0-9a-f]{40}$' }
+    }
+
+    It 'asks azure/login for a kind of sign-in it has' {
+        $types = [regex]::Matches((Get-ActionPart -Action 'action.yaml').Runs, '(?m)^\s*auth-type:\s*(\S+)').ForEach{ $_.Groups[1].Value }
+        $types | Should -Not -BeNullOrEmpty
+        foreach ($type in $types) { $type | Should -BeIn @('SERVICE_PRINCIPAL', 'IDENTITY') }
     }
 }

@@ -215,7 +215,7 @@ inputs:
     required: false
     default: "false"
   use-azure-managed-identity-login:
-    description: "Authenticate via managed identity."
+    description: "Authenticate via managed identity, on a self-hosted runner that has one. Give arm-client-id for a user-assigned identity and leave it empty for the system-assigned one."
     required: false
     default: "false"
   attempt-azure-login:
@@ -359,7 +359,7 @@ runs:
   steps:
     - name: Azure Login (OIDC)
       if: ${{ inputs.use-azure-service-connection == 'true' && inputs.use-azure-oidc-login == 'true' && inputs.attempt-azure-login != 'true' }}
-      uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+      uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
       with:
         client-id: ${{ inputs.arm-client-id }}
         tenant-id: ${{ inputs.arm-tenant-id }}
@@ -368,16 +368,16 @@ runs:
 
     - name: Azure Login (Client Secret)
       if: ${{ inputs.use-azure-service-connection == 'true' && inputs.use-azure-client-secret-login == 'true' && inputs.attempt-azure-login != 'true' }}
-      uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+      uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
       with:
         creds: ${{ inputs.azure-credentials }}
         allow-no-subscriptions: ${{ inputs.allow-no-subscriptions }}
 
     - name: Azure Login (Managed Identity)
       if: ${{ inputs.use-azure-service-connection == 'true' && inputs.use-azure-managed-identity-login == 'true' && inputs.attempt-azure-login != 'true' }}
-      uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+      uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
       with:
-        auth-type: ManagedIdentity
+        auth-type: IDENTITY
         client-id: ${{ inputs.arm-client-id }}
         tenant-id: ${{ inputs.arm-tenant-id }}
         subscription-id: ${{ inputs.target-subscription-id != '' && inputs.target-subscription-id || inputs.arm-subscription-id }}
