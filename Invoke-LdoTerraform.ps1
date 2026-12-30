@@ -22,7 +22,8 @@ param (
     [string]$RunTerraformApply = "false",
     [string]$RunTerraformDestroy = "false",
 
-    [string]$TerraformInitExtraArgsJson = '["-reconfigure", "-upgrade"]',
+    # No -upgrade by default, so a stack's dependency lock file decides the provider versions.
+    [string]$TerraformInitExtraArgsJson = '["-reconfigure"]',
     [string]$TerraformInitCreateBackendStateFileName = "true",
     [string]$TerraformInitCreateBackendStateFilePrefix = "",
     [string]$TerraformInitCreateBackendStateFileSuffix = "",
@@ -261,7 +262,18 @@ try {
     if ($installTenv) {
         Install-LdoTenv
         Test-LdoTenv
-        Invoke-LdoTenvTerraformInstall -TerraformVersion $TerraformVersion
+        if ($TerraformVersion -match '^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$') {
+            # A full version goes straight to tenv. The helper takes latest, latest-1 or a version
+            # prefix such as 1.17, and finds no match for a full version such as 1.17.3.
+            Write-LdoLog -Level INFO -Message "Installing Terraform $TerraformVersion with tenv." -InvocationName $invocation
+            & tenv tf install $TerraformVersion
+            if ($LASTEXITCODE -ne 0) { throw "tenv could not install Terraform $TerraformVersion." }
+            & tenv tf use $TerraformVersion
+            if ($LASTEXITCODE -ne 0) { throw "tenv could not select Terraform $TerraformVersion." }
+        }
+        else {
+            Invoke-LdoTenvTerraformInstall -TerraformVersion $TerraformVersion
+        }
     }
     Assert-LdoCommand -Name @('terraform')
 

@@ -47,9 +47,9 @@ inputs:
 
   # ---------- Extra args (JSON arrays) ------------------------------------
   terraform-init-extra-args-json:
-    description: "Extra args for init (JSON array)."
+    description: "Extra args for init (JSON array). There is no -upgrade by default, so a stack's dependency lock file decides the provider versions."
     required: false
-    default: '["-reconfigure", "-upgrade"]'
+    default: '["-reconfigure"]'
   terraform-plan-extra-args-json:
     description: "Extra args for plan (JSON array)."
     required: false
@@ -100,7 +100,7 @@ inputs:
     required: false
     default: "true"
   terraform-version:
-    description: 'Terraform version, e.g. "1.9.8" or "latest".'
+    description: 'Terraform version: a full version such as "1.17.3", a prefix such as "1.17" for its newest patch, "latest" or "latest-1".'
     required: false
     default: "latest"
 
@@ -359,7 +359,7 @@ runs:
   steps:
     - name: Azure Login (OIDC)
       if: ${{ inputs.use-azure-service-connection == 'true' && inputs.use-azure-oidc-login == 'true' && inputs.attempt-azure-login != 'true' }}
-      uses: azure/login@v2
+      uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
       with:
         client-id: ${{ inputs.arm-client-id }}
         tenant-id: ${{ inputs.arm-tenant-id }}
@@ -368,14 +368,14 @@ runs:
 
     - name: Azure Login (Client Secret)
       if: ${{ inputs.use-azure-service-connection == 'true' && inputs.use-azure-client-secret-login == 'true' && inputs.attempt-azure-login != 'true' }}
-      uses: azure/login@v2
+      uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
       with:
         creds: ${{ inputs.azure-credentials }}
         allow-no-subscriptions: ${{ inputs.allow-no-subscriptions }}
 
     - name: Azure Login (Managed Identity)
       if: ${{ inputs.use-azure-service-connection == 'true' && inputs.use-azure-managed-identity-login == 'true' && inputs.attempt-azure-login != 'true' }}
-      uses: azure/login@v2
+      uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
       with:
         auth-type: ManagedIdentity
         client-id: ${{ inputs.arm-client-id }}
@@ -385,7 +385,9 @@ runs:
 
     - name: Invoke-LdoTerraform.ps1
       shell: pwsh
+      # Every input goes in as an environment variable, so that its text is never read as script.
       env:
+        ACTION_PATH: ${{ github.action_path }}
         ARM_CLIENT_ID: ${{ inputs.arm-client-id }}
         ARM_TENANT_ID: ${{ inputs.arm-tenant-id }}
         ARM_SUBSCRIPTION_ID: ${{ inputs.target-subscription-id != '' && inputs.target-subscription-id || inputs.arm-subscription-id }}
@@ -396,85 +398,147 @@ runs:
         LDO_SERVICE_NAME: terraform-azure
         LDO_LOG_LEVEL: ${{ inputs.log-level }}
         LDO_LOG_FORMAT: ${{ inputs.log-format }}
-        # These go in as environment variables, so that their text is never read as script.
-        LDO_TFPOLICY_RUN: ${{ inputs.run-tfpolicy }}
-        LDO_TFPOLICY_INSTALL: ${{ inputs.install-tfpolicy }}
-        LDO_TFPOLICY_VERSION: ${{ inputs.tfpolicy-version }}
-        LDO_TFPOLICY_POLICIES_PATH: ${{ inputs.tfpolicy-policies-path }}
-        LDO_TFPOLICY_TESTS_PATH: ${{ inputs.tfpolicy-tests-path }}
-        LDO_TFPOLICY_EXCLUDE_RULES_JSON: ${{ inputs.tfpolicy-exclude-rules-json }}
-        LDO_TFPOLICY_SOFTFAIL: ${{ inputs.tfpolicy-softfail }}
+        LDO_IN_TERRAFORM_CODE_LOCATION: ${{ inputs.terraform-code-location }}
+        LDO_IN_TERRAFORM_STACK_TO_RUN_JSON: ${{ inputs.terraform-stack-to-run-json }}
+        LDO_IN_TERRAFORM_WORKSPACE: ${{ inputs.terraform-workspace }}
+        LDO_IN_RUN_TERRAFORM_INIT: ${{ inputs.run-terraform-init }}
+        LDO_IN_RUN_TERRAFORM_VALIDATE: ${{ inputs.run-terraform-validate }}
+        LDO_IN_RUN_TERRAFORM_PLAN: ${{ inputs.run-terraform-plan }}
+        LDO_IN_RUN_TERRAFORM_PLAN_DESTROY: ${{ inputs.run-terraform-plan-destroy }}
+        LDO_IN_RUN_TERRAFORM_APPLY: ${{ inputs.run-terraform-apply }}
+        LDO_IN_RUN_TERRAFORM_DESTROY: ${{ inputs.run-terraform-destroy }}
+        LDO_IN_INIT_EXTRA_ARGS_JSON: ${{ inputs.terraform-init-extra-args-json }}
+        LDO_IN_CREATE_BACKEND_STATE_FILE_NAME: ${{ inputs.terraform-init-create-backend-state-file-name }}
+        LDO_IN_CREATE_BACKEND_STATE_FILE_PREFIX: ${{ inputs.terraform-init-create-backend-state-file-prefix }}
+        LDO_IN_CREATE_BACKEND_STATE_FILE_SUFFIX: ${{ inputs.terraform-init-create-backend-state-file-suffix }}
+        LDO_IN_PLAN_EXTRA_ARGS_JSON: ${{ inputs.terraform-plan-extra-args-json }}
+        LDO_IN_PLAN_DESTROY_EXTRA_ARGS_JSON: ${{ inputs.terraform-plan-destroy-extra-args-json }}
+        LDO_IN_APPLY_EXTRA_ARGS_JSON: ${{ inputs.terraform-apply-extra-args-json }}
+        LDO_IN_DESTROY_EXTRA_ARGS_JSON: ${{ inputs.terraform-destroy-extra-args-json }}
+        LDO_IN_PLAN_FILE_NAME: ${{ inputs.terraform-plan-file-name }}
+        LDO_IN_DESTROY_PLAN_FILE_NAME: ${{ inputs.terraform-destroy-plan-file-name }}
+        LDO_IN_INSTALL_TENV_TERRAFORM: ${{ inputs.install-tenv-terraform }}
+        LDO_IN_TERRAFORM_VERSION: ${{ inputs.terraform-version }}
+        LDO_IN_CREATE_TERRAFORM_WORKSPACE: ${{ inputs.create-terraform-workspace }}
+        LDO_IN_RUN_TFLINT: ${{ inputs.run-tflint }}
+        LDO_IN_INSTALL_TFLINT: ${{ inputs.install-tflint }}
+        LDO_IN_TFLINT_CONFIG_FILE: ${{ inputs.tflint-config-file }}
+        LDO_IN_TFLINT_SOFTFAIL: ${{ inputs.tflint-softfail }}
+        LDO_IN_TFLINT_EXTRA_ARGS_JSON: ${{ inputs.tflint-extra-args-json }}
+        LDO_IN_RUN_TRIVY: ${{ inputs.run-trivy }}
+        LDO_IN_INSTALL_TRIVY: ${{ inputs.install-trivy }}
+        LDO_IN_TRIVY_SKIP_CHECKS: ${{ inputs.trivy-skip-checks }}
+        LDO_IN_TRIVY_SOFTFAIL: ${{ inputs.trivy-softfail }}
+        LDO_IN_TRIVY_EXTRA_ARGS_JSON: ${{ inputs.trivy-extra-args-json }}
+        LDO_IN_RUN_CONFTEST: ${{ inputs.run-conftest }}
+        LDO_IN_INSTALL_CONFTEST: ${{ inputs.install-conftest }}
+        LDO_IN_CONFTEST_POLICIES_PATH: ${{ inputs.conftest-policies-path }}
+        LDO_IN_CONFTEST_POLICIES_REPO: ${{ inputs.conftest-policies-repo }}
+        LDO_IN_CONFTEST_POLICIES_REF: ${{ inputs.conftest-policies-ref }}
+        LDO_IN_CONFTEST_FAIL_ON_WARN: ${{ inputs.conftest-fail-on-warn }}
+        LDO_IN_RUN_TFPOLICY: ${{ inputs.run-tfpolicy }}
+        LDO_IN_INSTALL_TFPOLICY: ${{ inputs.install-tfpolicy }}
+        LDO_IN_TFPOLICY_VERSION: ${{ inputs.tfpolicy-version }}
+        LDO_IN_TFPOLICY_POLICIES_PATH: ${{ inputs.tfpolicy-policies-path }}
+        LDO_IN_TFPOLICY_TESTS_PATH: ${{ inputs.tfpolicy-tests-path }}
+        LDO_IN_TFPOLICY_EXCLUDE_RULES_JSON: ${{ inputs.tfpolicy-exclude-rules-json }}
+        LDO_IN_TFPOLICY_SOFTFAIL: ${{ inputs.tfpolicy-softfail }}
+        LDO_IN_INSTALL_AZURE_CLI: ${{ inputs.install-azure-cli }}
+        LDO_IN_ATTEMPT_AZURE_LOGIN: ${{ inputs.attempt-azure-login }}
+        LDO_IN_USE_AZURE_CLIENT_SECRET_LOGIN: ${{ inputs.use-azure-client-secret-login }}
+        LDO_IN_USE_AZURE_OIDC_LOGIN: ${{ inputs.use-azure-oidc-login }}
+        LDO_IN_USE_AZURE_MANAGED_IDENTITY_LOGIN: ${{ inputs.use-azure-managed-identity-login }}
+        LDO_IN_ADD_CURRENT_IP_TO_STORAGE_BEFORE_TF_RUN: ${{ inputs.add-current-ip-to-storage-before-tf-run }}
+        LDO_IN_ADD_CURRENT_IP_TO_KEY_VAULT_BEFORE_TF_RUN: ${{ inputs.add-current-ip-to-key-vault-before-tf-run }}
+        LDO_IN_FIREWALL_STORAGE_ACCOUNT_NAME: ${{ inputs.firewall-storage-account-name }}
+        LDO_IN_FIREWALL_STORAGE_RESOURCE_GROUP: ${{ inputs.firewall-storage-resource-group }}
+        LDO_IN_STORAGE_FIREWALL_SOFT_FAIL: ${{ inputs.storage-firewall-soft-fail }}
+        LDO_IN_FIREWALL_KEY_VAULT_NAME: ${{ inputs.firewall-key-vault-name }}
+        LDO_IN_FIREWALL_KEY_VAULT_RESOURCE_GROUP: ${{ inputs.firewall-key-vault-resource-group }}
+        LDO_IN_KEY_VAULT_FIREWALL_SOFT_FAIL: ${{ inputs.key-vault-firewall-soft-fail }}
+        LDO_IN_FIREWALL_PROPAGATION_SECONDS: ${{ inputs.firewall-propagation-seconds }}
+        LDO_IN_OPEN_NSP_FOR_RUNNER: ${{ inputs.open-nsp-for-runner }}
+        LDO_IN_NSP_RESOURCE_GROUP: ${{ inputs.nsp-resource-group }}
+        LDO_IN_NSP_NAME: ${{ inputs.nsp-name }}
+        LDO_IN_NSP_PROFILE_NAME: ${{ inputs.nsp-profile-name }}
+        LDO_IN_NSP_RULE_NAME: ${{ inputs.nsp-rule-name }}
+        LDO_IN_NSP_SOFT_FAIL: ${{ inputs.nsp-soft-fail }}
+        LDO_IN_REMOVE_RESOURCE_GROUP_LOCKS_BEFORE_TF_RUN: ${{ inputs.remove-resource-group-locks-before-tf-run }}
+        LDO_IN_DELETE_PLAN_FILES: ${{ inputs.delete-plan-files }}
+        LDO_IN_PRETTY_PRINT_FINDINGS: ${{ inputs.enable-pretty-print-of-findings }}
+        LDO_IN_EXPORT_GIT_CONTEXT: ${{ inputs.export-git-context }}
+        LDO_IN_DEBUG_MODE: ${{ inputs.debug-mode }}
       run: |
-        pwsh -NoLogo -NoProfile -File "${{ github.action_path }}/Invoke-LdoTerraform.ps1" `
-          -TerraformCodeLocation                      '${{ inputs.terraform-code-location }}' `
-          -TerraformStackToRunJson                    '${{ inputs.terraform-stack-to-run-json }}' `
-          -TerraformWorkspace                         '${{ inputs.terraform-workspace }}' `
-          -RunTerraformInit                           '${{ inputs.run-terraform-init }}' `
-          -RunTerraformValidate                       '${{ inputs.run-terraform-validate }}' `
-          -RunTerraformPlan                           '${{ inputs.run-terraform-plan }}' `
-          -RunTerraformPlanDestroy                    '${{ inputs.run-terraform-plan-destroy }}' `
-          -RunTerraformApply                          '${{ inputs.run-terraform-apply }}' `
-          -RunTerraformDestroy                        '${{ inputs.run-terraform-destroy }}' `
-          -TerraformInitExtraArgsJson                 '${{ inputs.terraform-init-extra-args-json }}' `
-          -TerraformInitCreateBackendStateFileName    '${{ inputs.terraform-init-create-backend-state-file-name }}' `
-          -TerraformInitCreateBackendStateFilePrefix  '${{ inputs.terraform-init-create-backend-state-file-prefix }}' `
-          -TerraformInitCreateBackendStateFileSuffix  '${{ inputs.terraform-init-create-backend-state-file-suffix }}' `
-          -TerraformPlanExtraArgsJson                 '${{ inputs.terraform-plan-extra-args-json }}' `
-          -TerraformPlanDestroyExtraArgsJson          '${{ inputs.terraform-plan-destroy-extra-args-json }}' `
-          -TerraformApplyExtraArgsJson                '${{ inputs.terraform-apply-extra-args-json }}' `
-          -TerraformDestroyExtraArgsJson              '${{ inputs.terraform-destroy-extra-args-json }}' `
-          -TerraformPlanFileName                      '${{ inputs.terraform-plan-file-name }}' `
-          -TerraformDestroyPlanFileName               '${{ inputs.terraform-destroy-plan-file-name }}' `
-          -InstallTenvTerraform                       '${{ inputs.install-tenv-terraform }}' `
-          -TerraformVersion                           '${{ inputs.terraform-version }}' `
-          -CreateTerraformWorkspace                   '${{ inputs.create-terraform-workspace }}' `
-          -RunTfLint                                  '${{ inputs.run-tflint }}' `
-          -InstallTfLint                              '${{ inputs.install-tflint }}' `
-          -TfLintConfigFile                           '${{ inputs.tflint-config-file }}' `
-          -TfLintSoftFail                             '${{ inputs.tflint-softfail }}' `
-          -TfLintExtraArgsJson                        '${{ inputs.tflint-extra-args-json }}' `
-          -RunTrivy                                   '${{ inputs.run-trivy }}' `
-          -InstallTrivy                               '${{ inputs.install-trivy }}' `
-          -TrivySkipChecks                            '${{ inputs.trivy-skip-checks }}' `
-          -TrivySoftFail                              '${{ inputs.trivy-softfail }}' `
-          -TrivyExtraArgsJson                         '${{ inputs.trivy-extra-args-json }}' `
-          -RunConftest                                '${{ inputs.run-conftest }}' `
-          -InstallConftest                            '${{ inputs.install-conftest }}' `
-          -ConftestPoliciesPath                       '${{ inputs.conftest-policies-path }}' `
-          -ConftestPoliciesRepo                       '${{ inputs.conftest-policies-repo }}' `
-          -ConftestPoliciesRef                        '${{ inputs.conftest-policies-ref }}' `
-          -ConftestFailOnWarn                         '${{ inputs.conftest-fail-on-warn }}' `
-          -RunTfPolicy                                "$env:LDO_TFPOLICY_RUN" `
-          -InstallTfPolicy                            "$env:LDO_TFPOLICY_INSTALL" `
-          -TfPolicyVersion                            "$env:LDO_TFPOLICY_VERSION" `
-          -TfPolicyPoliciesPath                       "$env:LDO_TFPOLICY_POLICIES_PATH" `
-          -TfPolicyTestsPath                          "$env:LDO_TFPOLICY_TESTS_PATH" `
-          -TfPolicyExcludeRulesJson                   "$env:LDO_TFPOLICY_EXCLUDE_RULES_JSON" `
-          -TfPolicySoftFail                           "$env:LDO_TFPOLICY_SOFTFAIL" `
-          -InstallAzureCli                            '${{ inputs.install-azure-cli }}' `
-          -AttemptAzureLogin                          '${{ inputs.attempt-azure-login }}' `
-          -UseAzureClientSecretLogin                  '${{ inputs.use-azure-client-secret-login }}' `
-          -UseAzureOidcLogin                          '${{ inputs.use-azure-oidc-login }}' `
-          -UseAzureManagedIdentityLogin               '${{ inputs.use-azure-managed-identity-login }}' `
-          -AddCurrentIpToStorageBeforeTfRun           '${{ inputs.add-current-ip-to-storage-before-tf-run }}' `
-          -AddCurrentIpToKeyVaultBeforeTfRun          '${{ inputs.add-current-ip-to-key-vault-before-tf-run }}' `
-          -FirewallStorageAccountName                 '${{ inputs.firewall-storage-account-name }}' `
-          -FirewallStorageResourceGroup               '${{ inputs.firewall-storage-resource-group }}' `
-          -StorageFirewallSoftFail                    '${{ inputs.storage-firewall-soft-fail }}' `
-          -FirewallKeyVaultName                       '${{ inputs.firewall-key-vault-name }}' `
-          -FirewallKeyVaultResourceGroup              '${{ inputs.firewall-key-vault-resource-group }}' `
-          -KeyVaultFirewallSoftFail                   '${{ inputs.key-vault-firewall-soft-fail }}' `
-          -FirewallPropagationSeconds                 '${{ inputs.firewall-propagation-seconds }}' `
-          -OpenNspForRunner                           '${{ inputs.open-nsp-for-runner }}' `
-          -NspResourceGroup                           '${{ inputs.nsp-resource-group }}' `
-          -NspName                                    '${{ inputs.nsp-name }}' `
-          -NspProfileName                             '${{ inputs.nsp-profile-name }}' `
-          -NspRuleName                                '${{ inputs.nsp-rule-name }}' `
-          -NspSoftFail                                '${{ inputs.nsp-soft-fail }}' `
-          -RemoveResourceGroupLocksBeforeTfRun        '${{ inputs.remove-resource-group-locks-before-tf-run }}' `
-          -DeletePlanFiles                            '${{ inputs.delete-plan-files }}' `
-          -EnablePrettyPrintOfFindings                '${{ inputs.enable-pretty-print-of-findings }}' `
-          -ExportGitContext                           '${{ inputs.export-git-context }}' `
-          -DebugMode                                  '${{ inputs.debug-mode }}' `
-          -LogLevel                                   '${{ inputs.log-level }}' `
-          -LogFormat                                  '${{ inputs.log-format }}'
+        pwsh -NoLogo -NoProfile -File "$env:ACTION_PATH/Invoke-LdoTerraform.ps1" `
+          -TerraformCodeLocation                      "$env:LDO_IN_TERRAFORM_CODE_LOCATION" `
+          -TerraformStackToRunJson                    "$env:LDO_IN_TERRAFORM_STACK_TO_RUN_JSON" `
+          -TerraformWorkspace                         "$env:LDO_IN_TERRAFORM_WORKSPACE" `
+          -RunTerraformInit                           "$env:LDO_IN_RUN_TERRAFORM_INIT" `
+          -RunTerraformValidate                       "$env:LDO_IN_RUN_TERRAFORM_VALIDATE" `
+          -RunTerraformPlan                           "$env:LDO_IN_RUN_TERRAFORM_PLAN" `
+          -RunTerraformPlanDestroy                    "$env:LDO_IN_RUN_TERRAFORM_PLAN_DESTROY" `
+          -RunTerraformApply                          "$env:LDO_IN_RUN_TERRAFORM_APPLY" `
+          -RunTerraformDestroy                        "$env:LDO_IN_RUN_TERRAFORM_DESTROY" `
+          -TerraformInitExtraArgsJson                 "$env:LDO_IN_INIT_EXTRA_ARGS_JSON" `
+          -TerraformInitCreateBackendStateFileName    "$env:LDO_IN_CREATE_BACKEND_STATE_FILE_NAME" `
+          -TerraformInitCreateBackendStateFilePrefix  "$env:LDO_IN_CREATE_BACKEND_STATE_FILE_PREFIX" `
+          -TerraformInitCreateBackendStateFileSuffix  "$env:LDO_IN_CREATE_BACKEND_STATE_FILE_SUFFIX" `
+          -TerraformPlanExtraArgsJson                 "$env:LDO_IN_PLAN_EXTRA_ARGS_JSON" `
+          -TerraformPlanDestroyExtraArgsJson          "$env:LDO_IN_PLAN_DESTROY_EXTRA_ARGS_JSON" `
+          -TerraformApplyExtraArgsJson                "$env:LDO_IN_APPLY_EXTRA_ARGS_JSON" `
+          -TerraformDestroyExtraArgsJson              "$env:LDO_IN_DESTROY_EXTRA_ARGS_JSON" `
+          -TerraformPlanFileName                      "$env:LDO_IN_PLAN_FILE_NAME" `
+          -TerraformDestroyPlanFileName               "$env:LDO_IN_DESTROY_PLAN_FILE_NAME" `
+          -InstallTenvTerraform                       "$env:LDO_IN_INSTALL_TENV_TERRAFORM" `
+          -TerraformVersion                           "$env:LDO_IN_TERRAFORM_VERSION" `
+          -CreateTerraformWorkspace                   "$env:LDO_IN_CREATE_TERRAFORM_WORKSPACE" `
+          -RunTfLint                                  "$env:LDO_IN_RUN_TFLINT" `
+          -InstallTfLint                              "$env:LDO_IN_INSTALL_TFLINT" `
+          -TfLintConfigFile                           "$env:LDO_IN_TFLINT_CONFIG_FILE" `
+          -TfLintSoftFail                             "$env:LDO_IN_TFLINT_SOFTFAIL" `
+          -TfLintExtraArgsJson                        "$env:LDO_IN_TFLINT_EXTRA_ARGS_JSON" `
+          -RunTrivy                                   "$env:LDO_IN_RUN_TRIVY" `
+          -InstallTrivy                               "$env:LDO_IN_INSTALL_TRIVY" `
+          -TrivySkipChecks                            "$env:LDO_IN_TRIVY_SKIP_CHECKS" `
+          -TrivySoftFail                              "$env:LDO_IN_TRIVY_SOFTFAIL" `
+          -TrivyExtraArgsJson                         "$env:LDO_IN_TRIVY_EXTRA_ARGS_JSON" `
+          -RunConftest                                "$env:LDO_IN_RUN_CONFTEST" `
+          -InstallConftest                            "$env:LDO_IN_INSTALL_CONFTEST" `
+          -ConftestPoliciesPath                       "$env:LDO_IN_CONFTEST_POLICIES_PATH" `
+          -ConftestPoliciesRepo                       "$env:LDO_IN_CONFTEST_POLICIES_REPO" `
+          -ConftestPoliciesRef                        "$env:LDO_IN_CONFTEST_POLICIES_REF" `
+          -ConftestFailOnWarn                         "$env:LDO_IN_CONFTEST_FAIL_ON_WARN" `
+          -RunTfPolicy                                "$env:LDO_IN_RUN_TFPOLICY" `
+          -InstallTfPolicy                            "$env:LDO_IN_INSTALL_TFPOLICY" `
+          -TfPolicyVersion                            "$env:LDO_IN_TFPOLICY_VERSION" `
+          -TfPolicyPoliciesPath                       "$env:LDO_IN_TFPOLICY_POLICIES_PATH" `
+          -TfPolicyTestsPath                          "$env:LDO_IN_TFPOLICY_TESTS_PATH" `
+          -TfPolicyExcludeRulesJson                   "$env:LDO_IN_TFPOLICY_EXCLUDE_RULES_JSON" `
+          -TfPolicySoftFail                           "$env:LDO_IN_TFPOLICY_SOFTFAIL" `
+          -InstallAzureCli                            "$env:LDO_IN_INSTALL_AZURE_CLI" `
+          -AttemptAzureLogin                          "$env:LDO_IN_ATTEMPT_AZURE_LOGIN" `
+          -UseAzureClientSecretLogin                  "$env:LDO_IN_USE_AZURE_CLIENT_SECRET_LOGIN" `
+          -UseAzureOidcLogin                          "$env:LDO_IN_USE_AZURE_OIDC_LOGIN" `
+          -UseAzureManagedIdentityLogin               "$env:LDO_IN_USE_AZURE_MANAGED_IDENTITY_LOGIN" `
+          -AddCurrentIpToStorageBeforeTfRun           "$env:LDO_IN_ADD_CURRENT_IP_TO_STORAGE_BEFORE_TF_RUN" `
+          -AddCurrentIpToKeyVaultBeforeTfRun          "$env:LDO_IN_ADD_CURRENT_IP_TO_KEY_VAULT_BEFORE_TF_RUN" `
+          -FirewallStorageAccountName                 "$env:LDO_IN_FIREWALL_STORAGE_ACCOUNT_NAME" `
+          -FirewallStorageResourceGroup               "$env:LDO_IN_FIREWALL_STORAGE_RESOURCE_GROUP" `
+          -StorageFirewallSoftFail                    "$env:LDO_IN_STORAGE_FIREWALL_SOFT_FAIL" `
+          -FirewallKeyVaultName                       "$env:LDO_IN_FIREWALL_KEY_VAULT_NAME" `
+          -FirewallKeyVaultResourceGroup              "$env:LDO_IN_FIREWALL_KEY_VAULT_RESOURCE_GROUP" `
+          -KeyVaultFirewallSoftFail                   "$env:LDO_IN_KEY_VAULT_FIREWALL_SOFT_FAIL" `
+          -FirewallPropagationSeconds                 "$env:LDO_IN_FIREWALL_PROPAGATION_SECONDS" `
+          -OpenNspForRunner                           "$env:LDO_IN_OPEN_NSP_FOR_RUNNER" `
+          -NspResourceGroup                           "$env:LDO_IN_NSP_RESOURCE_GROUP" `
+          -NspName                                    "$env:LDO_IN_NSP_NAME" `
+          -NspProfileName                             "$env:LDO_IN_NSP_PROFILE_NAME" `
+          -NspRuleName                                "$env:LDO_IN_NSP_RULE_NAME" `
+          -NspSoftFail                                "$env:LDO_IN_NSP_SOFT_FAIL" `
+          -RemoveResourceGroupLocksBeforeTfRun        "$env:LDO_IN_REMOVE_RESOURCE_GROUP_LOCKS_BEFORE_TF_RUN" `
+          -DeletePlanFiles                            "$env:LDO_IN_DELETE_PLAN_FILES" `
+          -EnablePrettyPrintOfFindings                "$env:LDO_IN_PRETTY_PRINT_FINDINGS" `
+          -ExportGitContext                           "$env:LDO_IN_EXPORT_GIT_CONTEXT" `
+          -DebugMode                                  "$env:LDO_IN_DEBUG_MODE" `
+          -LogLevel                                   "$env:LDO_LOG_LEVEL" `
+          -LogFormat                                  "$env:LDO_LOG_FORMAT"
