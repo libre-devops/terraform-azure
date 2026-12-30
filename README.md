@@ -47,7 +47,7 @@ jobs:
           persist-credentials: false
 
       - name: Terraform plan
-        uses: libre-devops/terraform-azure@ff5486222197655c028c9398ac763d4ae592d8ca # v1.1.0
+        uses: libre-devops/terraform-azure@98bac201c32535f458f5fcd1ce844c045828bb3d # v1.2.0
         with:
           terraform-code-location: examples
           terraform-stack-to-run-json: '["complete"]'
@@ -120,7 +120,7 @@ nothing, so it can run on every pull request. It needs `terraform` on the path.
 
 ```yaml
       - name: Check the Terraform policies
-        uses: libre-devops/terraform-azure/policy@ff5486222197655c028c9398ac763d4ae592d8ca # v1.1.0
+        uses: libre-devops/terraform-azure/policy@98bac201c32535f458f5fcd1ce844c045828bb3d # v1.2.0
         with:
           policies-path: policies
           tests-path: tests   # empty when the tests are beside the policies
