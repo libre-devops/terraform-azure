@@ -38,7 +38,7 @@ assignees: ''
 
 #### Logs
 
-<!-- Relevant run logs. The action logs structured JSON; include the trace_id if you can. -->
+<!-- Relevant run logs. Set the log-format input to Json for structured records, which carry a trace_id. -->
 
 #### Additional context
 

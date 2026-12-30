@@ -14,11 +14,17 @@ jobs:
     name: Validate (analyzer, fmt, validate, tflint, trivy)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: hashicorp/setup-terraform@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          terraform_version: "~> 1.9"
+          persist-credentials: false
+
+      # A fixed Terraform, not the newest: HashiCorp's December 2026 bulletin (HCSEC-2026-64) asks
+      # that Terraform and providers are not upgraded automatically until it says otherwise. Move it
+      # on by hand once that is lifted.
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
 
       - name: PSScriptAnalyzer
         shell: pwsh
@@ -78,13 +84,16 @@ jobs:
     name: Main action (init, validate, scan and plan, without Azure)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Plan a stack
         uses: ./
         with:
           terraform-code-location: Tests/fixtures
           terraform-stack-to-run-json: '["stack"]'
+          terraform-version: 1.17.3
           use-azure-oidc-login: false
           attempt-azure-login: false
           install-azure-cli: false
@@ -94,6 +103,7 @@ jobs:
         with:
           terraform-code-location: Tests/fixtures
           terraform-stack-to-run-json: '["stack"]'
+          terraform-version: 1.17.3
           use-azure-oidc-login: false
           attempt-azure-login: false
           install-azure-cli: false
@@ -106,11 +116,13 @@ jobs:
     name: Policy action (passes good policies, fails unproven ones)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: hashicorp/setup-terraform@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          terraform_version: "~> 1.9"
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
           terraform_wrapper: false
 
       - name: Check good policies
@@ -144,7 +156,9 @@ jobs:
       id-token: write
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # Apply and destroy are separate invocations: the engine forbids plan with plan-destroy,
       # and apply with destroy, in a single run. The destroy always runs so nothing lingers.

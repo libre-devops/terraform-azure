@@ -19,12 +19,10 @@ The most effective way to propose a change is a pull request following the
    a `trivy config` scan. The engine that the action runs is `Invoke-LdoTerraform.ps1`, which
    wraps this lifecycle using the
    [LibreDevOpsHelpers](https://www.powershellgallery.com/packages/LibreDevOpsHelpers) module.
-4. For Terraform module repositories, run `Sort-LdoTerraform.ps1` to sort variables and outputs,
-   format, and regenerate the `terraform-docs` section of the README from `HEADER.md`.
-5. Keep PowerShell clean: PSScriptAnalyzer and the Pester tests under `Tests/` must pass.
-6. Follow the naming convention `terraform-${provider}-${purpose}` for module repositories, and
-   the [Azure naming convention](https://libredevops.org/docs/documents/azure-naming-convention)
-   for resources.
+4. Keep PowerShell clean: PSScriptAnalyzer and the Pester tests under `Tests/` must pass.
+   `just validate`, `just test` and `just scan` run the checks in steps 3 and 4, except `tflint`.
+5. Follow the [Azure naming convention](https://libredevops.org/docs/documents/azure-naming-convention)
+   for resources in the examples.
 
 ## Pull requests
 

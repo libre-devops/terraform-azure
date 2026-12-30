@@ -19,7 +19,7 @@ default:
 update-ldo-pwsh:
     if (Get-Module -ListAvailable LibreDevOpsHelpers) { Update-Module LibreDevOpsHelpers -Force; Write-Host 'Updated LibreDevOpsHelpers to the latest from PSGallery.' } else { Install-Module LibreDevOpsHelpers -Scope CurrentUser -Force -AllowClobber; Write-Host 'Installed LibreDevOpsHelpers from PSGallery.' }
 
-# Analyzer, format check, example validate, and the Pester tests.
+# Analyzer, format check, and example validate. The Pester tests are `just test`.
 validate:
     #!/usr/bin/env pwsh
     Set-StrictMode -Version Latest
@@ -32,9 +32,13 @@ validate:
     }
     Write-Host 'PSScriptAnalyzer: clean.'
     terraform fmt -check -recursive
+    if ($LASTEXITCODE -ne 0) { throw 'terraform fmt found files to format.' }
     foreach ($d in @('examples/minimal', 'examples/complete')) {
-        terraform -chdir=$d init -backend=false -input=false | Out-Null
-        terraform -chdir=$d validate
+        # Quoted, or PowerShell hands terraform the text $d and not the folder.
+        terraform "-chdir=$d" init -backend=false -input=false | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "terraform init failed in $d." }
+        terraform "-chdir=$d" validate
+        if ($LASTEXITCODE -ne 0) { throw "terraform validate failed in $d." }
     }
 
 # Trivy config scan over the action's examples. Gates on HIGH,CRITICAL like the action does at run
