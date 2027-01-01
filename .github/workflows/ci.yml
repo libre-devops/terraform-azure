@@ -109,6 +109,8 @@ jobs:
           attempt-azure-login: false
           install-azure-cli: false
           run-tfpolicy: true
+          tfpolicy-policies-path: Tests/fixtures/good/policies
+          tfpolicy-tests-path: Tests/fixtures/good/tests
 
       # The stack has a variable with no default, so the plan passes only when the file reached
       # terraform. Git ignores variable files here, so the job writes its own.
@@ -125,8 +127,6 @@ jobs:
           use-azure-oidc-login: false
           attempt-azure-login: false
           install-azure-cli: false
-          tfpolicy-policies-path: Tests/fixtures/good/policies
-          tfpolicy-tests-path: Tests/fixtures/good/tests
 
   # The policy action, on policies it has to pass and on policies it has to fail.
   policy:
