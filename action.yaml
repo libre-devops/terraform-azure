@@ -66,6 +66,10 @@ inputs:
     description: "Extra args for destroy (JSON array)."
     required: false
     default: "[]"
+  terraform-var-files-json:
+    description: "Variable files to plan with (JSON array), for plan and plan -destroy alike, in the order Terraform is to read them. A relative path is looked for in each stack's folder, and a stack without the file is planned without it. A full path goes to every stack. A file that is nowhere fails the run."
+    required: false
+    default: "[]"
 
   # ---------- Backend key -------------------------------------------------
   terraform-init-create-backend-state-file-name:
@@ -415,6 +419,7 @@ runs:
         LDO_IN_PLAN_DESTROY_EXTRA_ARGS_JSON: ${{ inputs.terraform-plan-destroy-extra-args-json }}
         LDO_IN_APPLY_EXTRA_ARGS_JSON: ${{ inputs.terraform-apply-extra-args-json }}
         LDO_IN_DESTROY_EXTRA_ARGS_JSON: ${{ inputs.terraform-destroy-extra-args-json }}
+        LDO_IN_VAR_FILES_JSON: ${{ inputs.terraform-var-files-json }}
         LDO_IN_PLAN_FILE_NAME: ${{ inputs.terraform-plan-file-name }}
         LDO_IN_DESTROY_PLAN_FILE_NAME: ${{ inputs.terraform-destroy-plan-file-name }}
         LDO_IN_INSTALL_TENV_TERRAFORM: ${{ inputs.install-tenv-terraform }}
@@ -487,6 +492,7 @@ runs:
           -TerraformPlanDestroyExtraArgsJson          "$env:LDO_IN_PLAN_DESTROY_EXTRA_ARGS_JSON" `
           -TerraformApplyExtraArgsJson                "$env:LDO_IN_APPLY_EXTRA_ARGS_JSON" `
           -TerraformDestroyExtraArgsJson              "$env:LDO_IN_DESTROY_EXTRA_ARGS_JSON" `
+          -TerraformVarFilesJson                      "$env:LDO_IN_VAR_FILES_JSON" `
           -TerraformPlanFileName                      "$env:LDO_IN_PLAN_FILE_NAME" `
           -TerraformDestroyPlanFileName               "$env:LDO_IN_DESTROY_PLAN_FILE_NAME" `
           -InstallTenvTerraform                       "$env:LDO_IN_INSTALL_TENV_TERRAFORM" `

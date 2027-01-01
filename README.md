@@ -101,6 +101,36 @@ Init runs with `-reconfigure` and no `-upgrade`, so a stack's `.terraform.lock.h
 provider versions. To take the newest the constraints allow, set `terraform-init-extra-args-json` to
 `'["-reconfigure", "-upgrade"]'`. What you set there replaces the default, so keep `-reconfigure` in it.
 
+### Variables
+
+A stack's variables get their values in three ways, and none of them needs the extra arguments.
+
+- **Files Terraform reads by itself.** A `terraform.tfvars` or `*.auto.tfvars` in a stack's folder is
+  loaded with nothing to set.
+- **Files you name.** `terraform-var-files-json` is a JSON array of variable files, in the order
+  Terraform is to read them (a later file wins). A relative path is looked for in each stack's own
+  folder, so `["dev.tfvars"]` gives every stack its own `dev.tfvars`, and a stack that has none is
+  planned without it, with a line in the log saying so. A full path, such as
+  `${{ github.workspace }}/common.tfvars`, goes to every stack. A file that is in no stack of the run
+  fails it before anything is planned. The same files go to `plan` and to `plan-destroy`, which needs
+  the values the plan had.
+- **Single values.** Set `TF_VAR_name` in the step's `env:`. It stays off the command line, a secret
+  in it is masked in the log as any other is, and a stack that does not declare the variable ignores
+  it, where a `-var` it does not declare is an error.
+
+```yaml
+      - uses: libre-devops/terraform-azure@v1
+        env:
+          TF_VAR_admin_object_id: ${{ secrets.ADMIN_OBJECT_ID }}
+        with:
+          terraform-stack-to-run-json: '["all"]'
+          terraform-var-files-json: '["dev.tfvars"]'
+```
+
+Terraform reads the environment first, then `terraform.tfvars`, then the `*.auto.tfvars` files, and
+last the files named here and any `-var` in the extra arguments, each overriding the ones before.
+Naming files needs a LibreDevOpsHelpers newer than 3.9.0, whose plan takes `-VarFile`.
+
 ### Conftest
 
 `run-conftest` is on by default. It checks the plan against the Rego policies in
@@ -148,6 +178,8 @@ describe them all. Neither action has outputs.
 - **Extra arguments**, as JSON arrays: `terraform-init-extra-args-json` (`["-reconfigure"]`), and the
   same for `plan`, `plan-destroy`, `apply`, `destroy`, `tflint` and `trivy` (`[]`), such as
   `terraform-plan-extra-args-json` and `tflint-extra-args-json`.
+- **Variable files**: `terraform-var-files-json` (`[]`), for `plan` and `plan-destroy` alike. See
+  [Variables](#variables).
 - **Findings**: `tflint-softfail`, `trivy-softfail` and `tfpolicy-softfail` (`false`) log findings
   instead of failing. `trivy-skip-checks` lists check ids to skip, and is not used when the repository
   has a Trivy ignore file.

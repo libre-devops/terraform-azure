@@ -28,13 +28,16 @@ BeforeAll {
     }
 
     # Runs a copy of the engine with every helper replaced by a stub, so that nothing is installed,
-    # no cloud is called and Terraform never starts. Returns the exit code, what init was given and
-    # the stacks in the order they were run.
+    # no cloud is called and Terraform never starts. Returns the exit code, what init was given,
+    # the stacks in the order they were run and what each plan was given. -Files names files to
+    # put under the stacks folder first, and <work> in an argument stands for the folder above it.
     function Invoke-StubbedEngine {
-        param([string[]]$EngineArgs = @(), [hashtable]$Environment = @{}, [string[]]$Stacks = @('one'))
+        param([string[]]$EngineArgs = @(), [hashtable]$Environment = @{}, [string[]]$Stacks = @('one'), [string[]]$Files = @())
 
         $work = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
         foreach ($stack in $Stacks) { New-Item -ItemType Directory -Path (Join-Path $work "stacks/$stack") -Force | Out-Null }
+        foreach ($file in $Files) { New-Item -ItemType File -Path (Join-Path $work "stacks/$file") -Force | Out-Null }
+        $EngineArgs = @($EngineArgs | ForEach-Object { $_.Replace('<work>', ($work -replace '\\', '/')) })
         Copy-Item $EnginePath $work
 
         $ast = [System.Management.Automation.Language.Parser]::ParseFile($EnginePath, [ref]$null, [ref]$null)
@@ -51,15 +54,31 @@ function Invoke-LdoTerraformInit {
     param($CodePath, [string[]]$InitArgs, [switch]$CreateBackendKey, $StackFolderName, $BackendKeyPrefix, $BackendKeySuffix)
     [pscustomobject]@{ InitArgs = @($InitArgs); Stack = (Split-Path $CodePath -Leaf) } | ConvertTo-Json -Compress | Add-Content -Path $env:LDO_TEST_INIT_RECORD
 }
+function Write-PlanRecord {
+    param($Kind, $CodePath, $PlanArgs, $VarFile, $Given)
+    [pscustomobject]@{
+        Kind = $Kind; Stack = (Split-Path $CodePath -Leaf); PlanArgs = @($PlanArgs); VarFile = @($VarFile); Given = @($Given.Keys | Sort-Object)
+    } | ConvertTo-Json -Compress | Add-Content -Path $env:LDO_TEST_PLAN_RECORD
+}
+function Invoke-LdoTerraformPlan {
+    param($CodePath, $PlanFile, [string[]]$PlanArgs, [string[]]$VarFile)
+    Write-PlanRecord 'plan' $CodePath $PlanArgs $VarFile $PSBoundParameters
+}
+function Invoke-LdoTerraformPlanDestroy {
+    param($CodePath, $PlanFile, [string[]]$PlanArgs, [string[]]$VarFile)
+    Write-PlanRecord 'destroy' $CodePath $PlanArgs $VarFile $PSBoundParameters
+}
 '@
         Set-Content -Path (Join-Path $work 'Import-LdoHelpers.ps1') -Value (@($quiet) + $stub)
 
         $record = Join-Path $work 'init.json'
+        $planRecord = Join-Path $work 'plan.json'
         $saved = @{}
-        foreach ($name in @($Environment.Keys) + 'LDO_TEST_INIT_RECORD') { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
+        foreach ($name in @($Environment.Keys) + 'LDO_TEST_INIT_RECORD' + 'LDO_TEST_PLAN_RECORD') { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
         try {
             foreach ($name in $Environment.Keys) { [Environment]::SetEnvironmentVariable($name, $Environment[$name]) }
             $env:LDO_TEST_INIT_RECORD = $record
+            $env:LDO_TEST_PLAN_RECORD = $planRecord
             Push-Location $work
             $output = & pwsh -NoLogo -NoProfile -File (Join-Path $work 'Invoke-LdoTerraform.ps1') `
                 -TerraformCodeLocation stacks -TerraformStackToRunJson (ConvertTo-Json -Compress -InputObject @($Stacks)) @EngineArgs 2>&1
@@ -75,6 +94,7 @@ function Invoke-LdoTerraformInit {
             Output = ($output | Out-String)
             Init = if ($inits.Count -gt 0) { $inits[0] } else { $null }
             Stacks = @($inits.Stack)
+            Plans = if (Test-Path $planRecord) { @(Get-Content $planRecord | ForEach-Object { $_ | ConvertFrom-Json }) } else { @() }
         }
     }
 
@@ -148,6 +168,61 @@ Describe 'The engine, with the helpers stubbed' {
         $run = Invoke-StubbedEngine -EngineArgs '-TerraformVersion', $_ -Environment $tenv.Environment
         $run.ExitCode | Should -Be 0 -Because $run.Output
         Test-Path $tenv.Calls | Should -BeFalse
+    }
+
+    It 'plans as before when no variable file is given' {
+        $run = Invoke-StubbedEngine -Stacks '01-network', '02-app'
+        $run.ExitCode | Should -Be 0 -Because $run.Output
+        $run.Plans.Kind | Should -Be @('plan', 'plan')
+        foreach ($plan in $run.Plans) { $plan.Given | Should -Be @('CodePath', 'PlanFile') }
+        $extra = Invoke-StubbedEngine -EngineArgs '-TerraformPlanExtraArgsJson', '["-refresh=false"]'
+        $extra.Plans[0].PlanArgs | Should -Be @('-refresh=false')
+        $extra.Plans[0].Given | Should -Be @('CodePath', 'PlanArgs', 'PlanFile')
+    }
+
+    It 'gives each stack the variable files it has, in the order given, and says which it has not' {
+        $run = Invoke-StubbedEngine -Stacks '01-network', '02-app' `
+            -Files '01-network/common.tfvars', '02-app/common.tfvars', '02-app/env/dev.tfvars', 'shared.tfvars' `
+            -EngineArgs '-LogLevel', 'INFO', '-TerraformVarFilesJson', '["common.tfvars","<work>/stacks/shared.tfvars","env/dev.tfvars"]'
+        $run.ExitCode | Should -Be 0 -Because $run.Output
+        $run.Plans.Stack | Should -Be @('01-network', '02-app')
+        $run.Plans[0].VarFile | Should -HaveCount 2
+        $run.Plans[0].VarFile[0] | Should -Be 'common.tfvars'
+        $run.Plans[0].VarFile[1] | Should -BeLike '*stacks/shared.tfvars'
+        $run.Plans[1].VarFile | Should -HaveCount 3
+        $run.Plans[1].VarFile[2] | Should -Be 'env/dev.tfvars'
+    }
+
+    It 'gives a destroy plan the same files, so it has the values the plan had' {
+        $run = Invoke-StubbedEngine -Files 'one/dev.tfvars' `
+            -EngineArgs '-RunTerraformPlan', 'false', '-RunTerraformPlanDestroy', 'true', '-TerraformVarFilesJson', '["dev.tfvars"]'
+        $run.ExitCode | Should -Be 0 -Because $run.Output
+        $run.Plans.Kind | Should -Be @('destroy')
+        $run.Plans[0].VarFile | Should -Be @('dev.tfvars')
+    }
+
+    It 'stops before any stack is touched when a variable file is nowhere (<Files>)' -ForEach @(
+        @{ Files = '["dev.tfvars"]'; Message = "*Variable file 'dev.tfvars' was not found*" }
+        @{ Files = '["common.tfvars","<work>/stacks/missing.tfvars"]'; Message = '*missing.tfvars*was not found*' }
+        @{ Files = '["one"]'; Message = "*Variable file 'one' was not found*" }
+    ) {
+        $run = Invoke-StubbedEngine -Stacks 'one', 'two' -Files 'one/common.tfvars', 'two/one/keep' -EngineArgs '-TerraformVarFilesJson', $Files
+        $run.ExitCode | Should -Be 1
+        $run.Output | Should -BeLike $Message
+        $run.Init | Should -BeNullOrEmpty
+        $run.Plans | Should -BeNullOrEmpty
+    }
+
+    It 'takes only a list of file names for the variable files (<_>)' -ForEach @('[""]', '[1]', '[["a.tfvars"]]', '{"a":"b"}', 'dev.tfvars') {
+        $run = Invoke-StubbedEngine -Files 'one/a.tfvars' -EngineArgs '-TerraformVarFilesJson', $_
+        $run.ExitCode | Should -Be 1
+        $run.Plans | Should -BeNullOrEmpty
+    }
+
+    It 'does not look for variable files on a run that plans nothing' {
+        $run = Invoke-StubbedEngine -EngineArgs '-RunTerraformPlan', 'false', '-TerraformVarFilesJson', '["nowhere.tfvars"]'
+        $run.ExitCode | Should -Be 0 -Because $run.Output
+        $run.Plans | Should -BeNullOrEmpty
     }
 
     It 'stops when tenv cannot install the version' {

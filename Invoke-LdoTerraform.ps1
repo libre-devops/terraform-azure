@@ -31,6 +31,8 @@ param (
     [string]$TerraformPlanDestroyExtraArgsJson = '[]',
     [string]$TerraformApplyExtraArgsJson = '[]',
     [string]$TerraformDestroyExtraArgsJson = '[]',
+    # Variable files for plan and plan -destroy alike: see "Variable files" below.
+    [string]$TerraformVarFilesJson = '[]',
 
     [string]$TerraformPlanFileName = "tfplan.plan",
     [string]$TerraformDestroyPlanFileName = "tfplan-destroy.plan",
@@ -176,6 +178,12 @@ try {
     $TerraformPlanDestroyExtraArgs = @($TerraformPlanDestroyExtraArgsJson | ConvertFrom-Json)
     $TerraformApplyExtraArgs = @($TerraformApplyExtraArgsJson | ConvertFrom-Json)
     $TerraformDestroyExtraArgs = @($TerraformDestroyExtraArgsJson | ConvertFrom-Json)
+    $TerraformVarFiles = @($TerraformVarFilesJson | ConvertFrom-Json)
+    foreach ($file in $TerraformVarFiles) {
+        if ($file -isnot [string] -or [string]::IsNullOrWhiteSpace($file)) {
+            throw "TerraformVarFilesJson must be a JSON array of file names."
+        }
+    }
     $TfLintExtraArgs = @($TfLintExtraArgsJson | ConvertFrom-Json)
     $TrivyExtraArgs = @($TrivyExtraArgsJson | ConvertFrom-Json)
     $TfPolicyExcludeRules = @($TfPolicyExcludeRulesJson | ConvertFrom-Json)
@@ -385,6 +393,21 @@ try {
         Write-LdoLog -Level INFO -Message "Destroy run: processing stacks in reverse order: $($stackFolders -join ', ')" -InvocationName $invocation
     }
 
+    # --- Variable files ---------------------------------------------------------------------
+    # A file given by its full path goes to every stack. One given by a relative path is looked
+    # for in each stack's own folder, and a stack that has none is planned without it, so that a
+    # run over several stacks can name a file only some of them have. A file that is nowhere is a
+    # mistake, and stops the run before anything is planned.
+    $planning = $doPlan -or $doPlanDestroy
+    if ($planning) {
+        foreach ($file in $TerraformVarFiles) {
+            $places = if ([System.IO.Path]::IsPathRooted($file)) { @($file) } else { @($stackFolders | ForEach-Object { Join-Path $_ $file }) }
+            if (-not ($places | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })) {
+                throw "Variable file '$file' was not found: a relative path is looked for in each stack being run."
+            }
+        }
+    }
+
     foreach ($folder in $stackFolders) {
         # A fresh span per stack keeps the run as one trace with a span per unit of work.
         Set-LdoTraceContext -SpanId (New-LdoSpanId)
@@ -430,11 +453,31 @@ try {
             Invoke-LdoTrivy @trivyParams
         }
 
+        # The variable files this stack plans with, in the order given. VarFile is only added
+        # to the splat when there is one, so a run without any needs no newer helper than before.
+        $planVarFiles = @()
+        if ($planning) {
+            foreach ($file in $TerraformVarFiles) {
+                if ([System.IO.Path]::IsPathRooted($file) -or (Test-Path -LiteralPath (Join-Path $folder $file) -PathType Leaf)) {
+                    $planVarFiles += $file
+                }
+                else {
+                    Write-LdoLog -Level INFO -Message "This stack has no variable file '$file': planning it without." -InvocationName $invocation -Data @{ stack = $folder }
+                }
+            }
+        }
+
         if ($doPlan) {
-            Invoke-LdoTerraformPlan -CodePath $folder -PlanFile $TerraformPlanFileName -PlanArgs $TerraformPlanExtraArgs
+            $planParams = @{ CodePath = $folder; PlanFile = $TerraformPlanFileName }
+            if ($TerraformPlanExtraArgs.Count -gt 0) { $planParams.PlanArgs = $TerraformPlanExtraArgs }
+            if ($planVarFiles.Count -gt 0) { $planParams.VarFile = $planVarFiles }
+            Invoke-LdoTerraformPlan @planParams
         }
         elseif ($doPlanDestroy) {
-            Invoke-LdoTerraformPlanDestroy -CodePath $folder -PlanFile $TerraformDestroyPlanFileName -PlanArgs $TerraformPlanDestroyExtraArgs
+            $planParams = @{ CodePath = $folder; PlanFile = $TerraformDestroyPlanFileName }
+            if ($TerraformPlanDestroyExtraArgs.Count -gt 0) { $planParams.PlanArgs = $TerraformPlanDestroyExtraArgs }
+            if ($planVarFiles.Count -gt 0) { $planParams.VarFile = $planVarFiles }
+            Invoke-LdoTerraformPlanDestroy @planParams
         }
 
         # Policy-check the plan JSON with Conftest. Naming checks are informational (warn) and do
