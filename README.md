@@ -47,7 +47,7 @@ jobs:
           persist-credentials: false
 
       - name: Terraform plan
-        uses: libre-devops/terraform-azure@98bac201c32535f458f5fcd1ce844c045828bb3d # v1.2.0
+        uses: libre-devops/terraform-azure@4780989979dea9cbcc58ac5a65569010c3374efb # v1.3.0
         with:
           terraform-code-location: examples
           terraform-stack-to-run-json: '["complete"]'
@@ -129,7 +129,7 @@ A stack's variables get their values in three ways, and none of them needs the e
 
 Terraform reads the environment first, then `terraform.tfvars`, then the `*.auto.tfvars` files, and
 last the files named here and any `-var` in the extra arguments, each overriding the ones before.
-Naming files needs a LibreDevOpsHelpers newer than 3.9.0, whose plan takes `-VarFile`.
+Naming files needs LibreDevOpsHelpers 3.10.0 or later, whose plan takes `-VarFile`.
 
 ### Conftest
 
@@ -150,7 +150,7 @@ nothing, so it can run on every pull request. It needs `terraform` on the path.
 
 ```yaml
       - name: Check the Terraform policies
-        uses: libre-devops/terraform-azure/policy@98bac201c32535f458f5fcd1ce844c045828bb3d # v1.2.0
+        uses: libre-devops/terraform-azure/policy@4780989979dea9cbcc58ac5a65569010c3374efb # v1.3.0
         with:
           policies-path: policies
           tests-path: tests   # empty when the tests are beside the policies
