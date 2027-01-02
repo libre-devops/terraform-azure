@@ -233,6 +233,84 @@ Describe 'The engine, with the helpers stubbed' {
     }
 }
 
+Describe 'Loading the helper module' {
+
+    BeforeAll {
+        # Dot-sources the loader in a new process where the Gallery and the module commands are stand-ins.
+        # Install-Module fails as often as -GalleryFailures says, and Get-Module finds a copy when
+        # -Installed is given. Returns what was imported, how often the Gallery was asked, and the error.
+        function Invoke-StubbedLoader {
+            param([int]$GalleryFailures = 0, [string]$Installed, [string]$HelpersPath)
+
+            $work = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $work -Force | Out-Null
+            Copy-Item (Join-Path $RepoRoot 'Import-LdoHelpers.ps1') $work
+            $script = @"
+`$script:asked = 0
+function Install-Module { `$script:asked++; if (`$script:asked -le $GalleryFailures) { throw 'Unable to resolve package source' } }
+function Start-Sleep { }
+function Write-Host { }
+function Get-Module { if ('$Installed') { [pscustomobject]@{ Version = [version]'3.10.0'; Path = '$Installed' } } }
+function Import-Module { param(`$Name) "IMPORTED=`$Name" }
+try { . '$work/Import-LdoHelpers.ps1' } catch { "ERROR=`$(`$_.Exception.Message)" }
+"ASKED=`$script:asked"
+"@
+            $saved = $env:LDO_HELPERS_PATH
+            try {
+                $env:LDO_HELPERS_PATH = $HelpersPath
+                Set-Content -Path (Join-Path $work 'run.ps1') -Value $script
+                $lines = & pwsh -NoLogo -NoProfile -File (Join-Path $work 'run.ps1')
+            }
+            finally {
+                $env:LDO_HELPERS_PATH = $saved
+            }
+            [pscustomobject]@{
+                Imported = ($lines | Where-Object { $_ -like 'IMPORTED=*' }) -replace '^IMPORTED='
+                Asked = [int](($lines | Where-Object { $_ -like 'ASKED=*' }) -replace '^ASKED=')
+                Error = ($lines | Where-Object { $_ -like 'ERROR=*' }) -replace '^ERROR='
+            }
+        }
+    }
+
+    It 'takes the module from the Gallery when it answers' {
+        $run = Invoke-StubbedLoader
+        $run.Imported | Should -Be 'LibreDevOpsHelpers'
+        $run.Asked | Should -Be 1
+        $run.Error | Should -BeNullOrEmpty
+    }
+
+    It 'asks the Gallery again when it fails once' {
+        $run = Invoke-StubbedLoader -GalleryFailures 1
+        $run.Imported | Should -Be 'LibreDevOpsHelpers'
+        $run.Asked | Should -Be 2
+    }
+
+    # The case that leaves a stack up: the apply had installed the module, and the destroy of the
+    # same job could not reach the Gallery.
+    It 'uses the copy an earlier step installed when the Gallery cannot be reached' {
+        $installed = Join-Path $TestDrive 'installed.psd1'
+        Set-Content -Path $installed -Value '@{}'
+        $run = Invoke-StubbedLoader -GalleryFailures 3 -Installed $installed
+        $run.Imported | Should -Be $installed
+        $run.Asked | Should -Be 3
+        $run.Error | Should -BeNullOrEmpty
+    }
+
+    It 'takes LDO_HELPERS_PATH before an installed copy' {
+        $installed = Join-Path $TestDrive 'installed.psd1'
+        $given = Join-Path $TestDrive 'given.psd1'
+        Set-Content -Path $installed, $given -Value '@{}'
+        $run = Invoke-StubbedLoader -GalleryFailures 3 -Installed $installed -HelpersPath $given
+        $run.Imported | Should -Be $given
+    }
+
+    It 'fails when there is no Gallery and no copy' {
+        $run = Invoke-StubbedLoader -GalleryFailures 3
+        $run.Imported | Should -BeNullOrEmpty
+        $run.Error | Should -Be 'Could not install or locate LibreDevOpsHelpers.'
+    }
+}
+
 Describe 'The scripts and the actions that call them' {
 
     It '<_> parses without syntax errors' -ForEach @('Import-LdoHelpers.ps1', 'policy/Invoke-LdoTerraformPolicy.ps1') {
